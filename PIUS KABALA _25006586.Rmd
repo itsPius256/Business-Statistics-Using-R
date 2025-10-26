@@ -1,0 +1,860 @@
+---
+title: "Pius_25006586"
+author: "Pius Kabala"
+date: "2025-09-28"
+output:
+  html_document: default
+  word_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Introduction 
+
+The increasing expansion of borrowers’ credit and behavior and repayment performance has heightened the importance of assessing creditworthiness and managing risk exposure. The Home Equity Line of Credit (HELOC) dataset contains both demographic and credit- related attributes such as indicators of revolving or installment burdens, number of satisfactory trades, months since the most recent delinquency and percentage of trades never delinquent. Here, the target variable is risk performance which categorizes clients as “Good” and “Bad” depending on their ability to meet their obligations. Predictive modeling through business analytics offers a systematic way to estimate the likelihood of default, enabling lenders to make informed decisions, reduce credit risk, and ensure long-term financial stability. 
+
+In this project, I utilized machine learning to develop predictive models that assess borrower default risk, using logistic regression (GLM) for interpretability , Random Forest (RF) for robust non-linear relationships and XGBoost (XGB) for gradient – boosted performance which were evaluated using multiple metrics such as Accuracy, AUC, Precision, Recall, and F1-score . This provides a holistic view of predictive performance and features importance analysis from RF and XGB used to identify the most influential predictors of default risk. 
+
+### 1.1 Problem Description  
+
+Many Financial institutions face increasing difficulties in managing credit risk, especially in predicting the possibility of a borrower failing to meet their obligation on loans. Financial institutions use traditional rule-based systems and credit scoring methods which often fail to capture complex, non-linear patterns in borrower behavior leading to incorrect risk assessment resulting in financial losses. This dataset provides an opportunity to rectify this problem by applying advanced learning techniques to model borrower default risk more effectively. In this case, the dataset is properly preprocessed and used to build predictive models that can generate reliable risk scores. By comparing Logistic Regression, Random Forest, and XGBoost models, this helps to determine the most effective approach for predicting defaults, identify influential risk factors, and provide financial institutions with actionable insights to improve lending strategies and portfolio risk management. 
+
+### 1.2 Objectives
+
+Objectives 
+
+1.Preprocess and explore the HELOC dataset to address missing values, inconsistencies, and prepare features for modeling. 
+
+2.Develop predictive models using Logistic Regression, Random Forest, and XGBoost to classify borrowers as Good or Bad credit risks. 
+
+3.Evaluate model performance with multiple metrics (Accuracy, AUC, Precision, Recall, and F1-score) to capture both overall predictive power and classification balance. 
+
+4.Analyze feature importance to identify the most influential predictors of borrower default risk. 
+
+5.Generate risk scores that provide more nuanced insights than binary classifications, supporting data-driven credit decision-making. 
+
+6.Provide strategic recommendations for financial institutions on how machine learning models can strengthen credit risk management and lending policies. 
+
+
+### 1.3 DataOverview
+
+The HELOC dataset consists of 10,459 anonymized borrower records, with 23 predictor variables and target variables like  RiskPerformance. Predictors capture borrower credit history, delinquency patterns, utilization rates, and inquiry behavior. The target labels are balanced between “Good” (5,000 cases) and “Bad” (5,459 cases), making it suitable for supervised machine learning classification. To prepare the dataset for modeling, variables were standardized, the target was encoded as a binary factor, predictors were converted into numeric format, and missing values were imputed using median values. This preprocessing ensured consistency and completeness, forming a reliable foundation for building and evaluating predictive models of borrower default risk. 
+```{r, echo=FALSE}
+# Create a dataframe with key variables and their meaning
+var_desc <- tibble::tibble(
+  Variable = c(
+    "risk_performance",
+    "external_risk_estimate",
+    "m_since_oldest_trade_open",
+    "m_since_most_recent_trade_open",
+    "num_satisfactory_trades",
+    "percent_trades_never_delq",
+    "num_inq_last6m",
+    "net_fraction_revolving_burden",
+    "net_fraction_install_burden",
+    "num_trades_openin_last12m"
+  ),
+  Description = c(
+    "Target variable: borrower repayment performance (Good / Bad).",
+    "External credit risk score estimated by the bureau.",
+    "Months since the oldest credit trade was opened.",
+    "Months since the most recent credit trade was opened.",
+    "Number of satisfactory credit trades.",
+    "Percentage of trades that have never been delinquent.",
+    "Number of credit inquiries in the last 6 months.",
+    "Proportion of revolving credit currently utilized.",
+    "Proportion of installment credit currently utilized.",
+    "Number of credit trades opened in the last 12 months."
+  )
+)
+
+# Display neatly using knitr::kable
+knitr::kable(var_desc, caption = "Key Variables in the HELOC Dataset")
+```
+
+
+## 2 Literature Review 
+
+Credit default predictions have been significantly enhanced compared to the traditional statistical approaches using machine learning algorithms. Ensemble models like XGBoost and random forest have consistently outperformed logistic regression by capturing the non-linear relationship and complex borrower behaviors (Li & Chen. 2020). The importance of evaluating models' performance through AUC, Precision, Recall, and F1-score has been emphasized by recent studies, rather than relying on accuracy to represent the cost of classification in lending decisions (Mokheleli & Museba. 2023). Financial institutions can now interpret and trust model outputs with the help of Explainable AI Techniques such as SHAP-based feature importance which have also gained prominence. This has helped to maintain regulatory transparency (Al Shiam et al., 2024). Recent evidence indicates that incorporating feature selection and resampling methods could improve predictive power in imbalanced credit dataset (Kajal & Kaur. 2021). It's worth noting that the increasing adoption of “Black Box” machine learning models in financial services, researchers have highlighted the importance of model interpretability techniques, particularly feature importance analysis and explainable AI methods, to make predictions actionable and auditable for decision-makers (Guidotti et al., 2019). 
+
+
+## 3	METHODOLOGY 
+### 3.1	Data Collection
+The dataset used in this assignment is the Home Equity Line of Credit (HELOC) dataset, which is publicly available through FICO and the UCI Machine Learning Repository. It contains anonymized credit bureau data describing the financial profiles of real borrowers.The dataset was loaded into R using the (“read.csv.) function and all libraries needed for the data preparation loaded.
+
+```{r, echo=FALSE}
+#loading Libraries
+library(tidyverse)
+library(janitor)
+library(caret)
+library(xgboost)
+library(randomForest)
+library(pROC) 
+library(ROCR)   
+library(scales)
+library(gridExtra) 
+library(patchwork)
+set.seed(123) 
+
+#loading file
+data_path <- "C:/Users/H&M/OneDrive - Sunway Education Group/Desktop/Sunway university/R-Studio"
+
+# Read CSV
+setwd("C:/Users/H&M/OneDrive - Sunway Education Group/Desktop/Sunway university/R-Studio")
+df_raw <- read.csv("heloc_dataset_v1.csv")
+df <- janitor::clean_names(df_raw)
+glimpse(df)
+
+# Quick profile
+cat("Rows:", nrow(df), "Columns:", ncol(df), "\n")
+glimpse(df)
+
+# Missing values summary
+missings <- map_int(df, ~sum(is.na(.x)))
+missings_table <- tibble(variable = names(missings), missing = missings) %>% arrange(desc(missing))
+knitr::kable(head(missings_table, 20), digits = 0)
+
+```
+
+After a thorough examination of the HELCO dataset, the results confirmed that there are no missing or null values across all variables, This indicated that the data was well structured and reliable for modeling process, which eliminated the need to interpolate the data. This further enhances the integrity of other techniques that to be used and ensure that the models performance is not biased by incomplete records.
+
+
+```{r, echo=FALSE}
+## Renaming risk_performance → riskperformance for consistency
+data <- df %>%
+  rename(riskperformance = risk_performance) %>%
+  mutate(riskperformance = as.factor(riskperformance))
+
+# Quick check distribution
+table(data$riskperformance)
+
+
+# Target distribution
+df <- df %>%
+  rename(riskperformance = risk_performance)
+
+if ("riskperformance" %in% names(df)) {
+  table_risk <- table(df$riskperformance)
+  print(table_risk)
+} else {
+  stop("Expected target 'riskperformance' not found.")
+}
+
+names(df)
+```
+### 3.2 Data Preprocessing
+
+The HELOC dataset was first cleaned and standardized to prepare it for machine learning. Variable names were normalized for consistency, and the target variable risk_performance was encoded as a binary factor (Good vs. Bad). 
+
+Predictors were converted into numeric format to ensure compatibility with algorithms, and missing values were imputed using median values, a robust approach that avoids distortion from outliers. The dataset was then split into a training set (70%) and a test set (30%), ensuring that both sets preserved the distribution of the target classes. 
+
+This preprocessing aligned with best practices in credit risk analytics by addressing data quality and ensuring that model evaluation would be unbiased.
+
+```{r, echo=FALSE}
+## Data preprocessing
+data <- df
+
+#converting the target variable into binary
+data <- data %>%
+  mutate(riskperformance = as.factor(if_else(tolower(riskperformance) %in% c("bad","b","1"), "Bad", "Good")))
+
+table(data$riskperformance)
+
+predictors <- setdiff(names(data), "riskperformance")
+
+data <- data %>% mutate(across(all_of(predictors), as.numeric))
+
+# imutating missing values with median
+num_missing <- sum(is.na(data))
+if (num_missing > 0) {
+  cat("Total missing values:", num_missing, "→ imputing numeric columns with medians\n")
+  for (col in predictors) {
+    if (is.numeric(data[[col]])) {
+      median_val <- median(data[[col]], na.rm = TRUE)
+      data[[col]][is.na(data[[col]])] <- median_val
+    }
+  }
+} else {
+  cat("No missing values detected.\n")
+}
+
+# Confirm no missing values remain
+sum(is.na(df))
+```
+The HELOC dataset was thoroughly examined and the results showed that there were no missing values across all variables hence there was no need for data imputation . This indicates that it is well structured and reliable to be used for modeling.The absence of missing values ensured that the level of data quality strengthens the credibility of the credit risk analysis allowing financial institutions to rely on the out comes of the model.
+
+## 4. Exploratory Data Analysis (EDA)
+### 4.1 Descriptive statistics
+```{r, echo=FALSE}
+## Exploratory Data Analysis (EDA)
+# Descriptive statistics
+library(psych)
+desc_stats <- df %>% 
+  select(where(is.numeric)) %>% 
+  psych::describe() %>% 
+  round(3) %>% 
+  select(n, mean, sd, min, max, skew, kurtosis)
+
+knitr::kable(desc_stats, caption = "Descriptive Statistics for Numeric Variables")
+
+
+```
+A summary of statistics for the numeric variables was computed using "psych::describe" and presented in a table form. This step showed consistency of the data quality and the numerical distribution of the variables. The metrics highlighted variations in borrower credit characteristics which are critical for assessing creditworthiness of clients
+
+### 4.2 Group-wise summaries- Good vs Bad borrowers
+
+```{r, echo=FALSE}
+# Group-wise summaries- Good vs Bad borrowers
+group_stats <- df %>%
+  group_by(riskperformance) %>%
+  summarise(across(where(is.numeric), 
+                   list(mean = mean, sd = sd, median = median), 
+                   na.rm = TRUE, 
+                   .names = "{.col}_{.fn}"))
+
+knitr::kable(group_stats, caption = "Group-wise Descriptive Statistics (Good vs Bad)")
+
+```
+Here, the comparison shows that Good borrowers have a higher eternal risk estimate and great percentage of trades that were never delinquent, while the bad borrowers showed lower scores and great variability in repayment history. These differences help to identify traits that signal credit reliability vs  likeliness to default.
+
+### 4.3 Correlation Analysis
+```{r, echo=FALSE}
+## Correlation Analysis
+# Use top variables by variance for readability
+num_vars <- df %>% select(where(is.numeric))
+top_vars <- names(sort(apply(num_vars, 2, var, na.rm = TRUE), decreasing = TRUE))[1:min(15, ncol(num_vars))]
+corr_mat <- cor(num_vars[, top_vars], use = "pairwise.complete.obs")
+
+# Plot correlation heatmap
+plot.new(); dev.off() # clean device to avoid margin warnings
+corrplot::corrplot(corr_mat, method = "color", type = "upper",
+                   tl.cex = 0.6, tl.col = "black", mar = c(0,0,2,0),
+                   title = "Correlation Heatmap (Top Variables by Variance)")
+
+```
+A correlation heatmap was plotted which visualized that high positive correlations indicating redundant predictors such as  "num_trades_openin_last12m and num_total_trades", a strong negative correlations which indicate inverse risk patterns such as 'external_risk_estimate vs. num_inq_last6m'. Identifying the relationship between these variables helped in reducing multicollinearity thus improving model stability
+
+The EDA, indicated that the dataset was statistically strong and had predictive features relevant to credit risk management. These findings can e translate into actionable insight that reduce default exposure while maintaining responsible lending practices.
+
+### 4.4 estimating the external risk by performance
+
+```{r, echo=FALSE}
+#estimating the external risk by performance
+ggplot(df, aes(x = riskperformance, y = external_risk_estimate, fill = riskperformance)) +
+  geom_boxplot(alpha = 0.6) +
+  labs(title = "External Risk Estimate by Loan Performance",
+       x = "Loan Performance", y = "External Risk Estimate") +
+  theme_minimal()
+```
+The boxplot indicate a clear separation between Good borrowers generally exhibiting higher external risk estimates, whereas the Bad ones tend to have lower scores. This reveals that external risk score effectively captures borrowers reliability and repayment potential. This in turn helps credit managers to make data driven decisions that minimizes default risk and improves portfolio qualities.
+
+### 4.5 How repayment behavior distribution differs
+```{r, echo=FALSE}
+#How repayment behavior distribution differs
+ggplot(df, aes(x = percent_trades_never_delq, fill = riskperformance)) +
+  geom_histogram(bins = 30, position = "identity", alpha = 0.5) +
+  labs(title = "Distribution of % Trades Never Delinquent",
+       x = "% of Trades Never Delinquent", y = "Count") +
+  theme_minimal()
+
+```
+
+This Visualization highlights the repayment behavior between the good and bad borrowers based on their credit discipline. The Good borrowers cluster towards the higher side of distribution , this shows that a high no delinquent accounts other than the Bad Borrowers who are widely concentrated at lower percentage which indicates inconsistency.This can be used as evidence for risk segmentation and for building predictive models to support more accurate loan approval, pricing and monitoring strategies
+
+## 5.Statistical tests
+### 5.1 T-tests for numeric variables
+
+```{r, echo=FALSE}
+##Statistical tests
+# T-tests for numeric variables 
+cat("\n= T-TEST RESULTS (Good vs Bad Groups) =\n")
+
+t_test_results <- map_df(predictors, function(var) {
+  if (is.numeric(df[[var]])) {
+    test <- t.test(df[[var]] ~ df$riskperformance)
+    tibble(
+      Variable     = var,
+      t_statistic  = round(test$statistic, 3),
+      p_value      = round(test$p.value, 4),
+      mean_diff    = round(diff(test$estimate), 3),  # Good - Bad difference
+      significance = ifelse(test$p.value < 0.05, "SIGNIFICANT", "Not significant")
+    )
+  }
+}) %>% arrange(p_value)
+
+knitr::kable(t_test_results, caption = "T-test Results: Group Differences (Good vs Bad)")
+```
+i performed t-tests to statistically compare the mean difference of the numeric variables, variables with p-values below 0.05 were considered significant. The significant differences were observed in variables like external risk estimate, number of satisfactory trades and percentage of trades never delinquent where the Good borrowers consistently showed strong performance. it is can be seen that these factors hold real discriminating influence and can improve model accuracy when used to predict loan defaults
+
+### 5.2 Normality Tests for a sample of numeric variables
+```{r, echo=FALSE}
+#  Normality Tests for a sample of numeric variables
+cat("\n= NORMALITY TESTS =\n")
+
+normality_tests <- map_df(head(predictors, 5), function(col) {  # test first 5 numeric variables
+  if (is.numeric(df[[col]])) {
+    test <- shapiro.test(df[[col]][1:min(500, nrow(df))])  # sample up to 500 obs for stability
+    tibble(
+      Variable     = col,
+      W_statistic  = round(test$statistic, 3),
+      p_value      = round(test$p.value, 4),
+      Normality    = ifelse(test$p.value > 0.05, "Likely Normal", "Deviates from Normality")
+    )
+  }
+})
+
+knitr::kable(normality_tests, caption = "Shapiro-Wilk Normality Tests (sampled)")
+
+```
+
+Using "Shapiro-Wilk Normality Tests (sampled)" to find out whether the data follows a normal distribution. Statistically, the test evaluates the null hypothesis that a variable is normally distributed with a p-value greater than 0.05. the reults revealed that most variables deviate from a perfect normality showed by the low p-values and w-statistics below 1. 
+
+These findings implied that traditional linear models such as least squares regression don't fully capture the underlying data structure and might need robust methods. Since my project employs machine learning models like random forest and XGBoost that are non-parametric, the deviation from normality wont be a methodological problem
+
+## 6.Training and testing split 70/30 train/test split
+```{r, echo=FALSE}
+#Training and testing split 70/30 train/test split
+train_pct <- 0.7
+set.seed(123)
+train_index <- createDataPartition(data$riskperformance, p = train_pct, list = FALSE)
+train_data <- data[train_index, ]
+test_data  <- data[-train_index, ]
+
+cat("Train rows:", nrow(train_data), "Test rows:", nrow(test_data), "\n")
+prop.table(table(train_data$riskperformance))
+prop.table(table(test_data$riskperformance))
+
+```
+
+Here, i partitioned the data into training(70%) and testing (30%) so that the models can train on one portion and test the model on the other. The"createDataPartition()" function maintained the same size of the Good and Bad borrower subsets
+
+```{r, echo=FALSE}
+#caret train controlsetup
+ctrl <- trainControl(method = "none",  
+                     classProbs = TRUE,
+                     summaryFunction = twoClassSummary,
+                     savePredictions = "final")
+
+```
+
+### 6.1 Model training
+```{r, echo=FALSE}
+#Model training
+df <- df %>%
+  mutate(riskperformance = as.factor(riskperformance))
+table(df$riskperformance)
+df <- na.omit(df)
+
+set.seed(123)
+trainIndex <- createDataPartition(df$riskperformance, p = 0.7, list = FALSE)
+train_data <- df[trainIndex, ]
+test_data  <- df[-trainIndex, ]
+formula <- as.formula("riskperformance ~ .")
+
+ctrl <- trainControl(method = "cv",             
+                     number = 5,
+                     classProbs = TRUE,          
+                     summaryFunction = twoClassSummary,
+                     savePredictions = "final")
+
+```
+The HELCO dataset was split into 70% training and 30% testing data. This cross validation improved the reliability and prevented overfitting. The "trainControl()" performanced tracking using metrics like ROC, precision and recall. Defining the target "riskperformance" and predictors ensures the model can learn patterns from historical data and accurately predict loan defaults for new clients
+
+### 6.2 Logistic Regression (glm)
+```{r, echo=FALSE}
+library(car)
+# Logistic Regression (glm)
+set.seed(123)
+glm_fit <- train(formula, data = train_data,
+                 method = "glm",
+                 trControl = ctrl,
+                 metric = "ROC") 
+
+
+#logistic regression diagnostics
+cat("\n= LOGISTIC REGRESSION DIAGNOSTICS =\n")
+
+```
+Using Logistic regression model to train to predict borrowers risk performance
+```{r, echo=FALSE}
+# Multicollinearity Check (VIF)
+if (!is.null(glm_fit$finalModel)) {
+  if (requireNamespace("car", quietly = TRUE)) {
+    vif_values <- car::vif(glm_fit$finalModel)
+    vif_df <- tibble(Variable = names(vif_values), VIF = round(vif_values, 2))
+    knitr::kable(vif_df, caption = "Multicollinearity Check (VIF > 5 indicates concern)")
+  } else {
+    cat("Package 'car' not installed. Skipping VIF check.\n")
+  }
+}
+
+```
+From the above table, most predictors exhibited VIF values below 5 which indicates a minimal multicollinearity within the dataset. The explanatory variables in the HELOC model give unique, non-redundant results about the behavior and credit risk. with this, Logistic regression model will maintain stable coefficient estimates and interpretable relationships between predictors and default chances
+
+### 6.3 Residual Analysis
+```{r, echo=FALSE}
+# Residual Analysis
+cat("\n= RESIDUAL ANALYSIS =\n")
+
+glm_probs <- predict(glm_fit, newdata = train_data, type = "prob")[,"Bad"]
+glm_residuals <- as.numeric(train_data$riskperformance == "Bad") - glm_probs
+
+residual_stats <- tibble(
+  Mean_Residual = mean(glm_residuals),
+  SD_Residual   = sd(glm_residuals),
+  Min_Residual  = min(glm_residuals),
+  Max_Residual  = max(glm_residuals)
+)
+
+knitr::kable(residual_stats, caption = "Logistic Regression Residual Analysis")
+
+# Residuals vs Fitted (Predicted Probabilities)
+residual_plot_df <- tibble(
+  Predicted_Prob = glm_probs,
+  Residuals = glm_residuals
+)
+
+ggplot(residual_plot_df, aes(x = Predicted_Prob, y = Residuals)) +
+  geom_point(alpha = 0.4, color = "steelblue") +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "red") +
+  labs(title = "Residuals vs Predicted Probabilities (Logistic Regression)",
+       x = "Predicted Probability of Bad",
+       y = "Residual (Observed - Predicted)") +
+  theme_minimal(base_size = 12)
+
+```
+The above table of residuals showing the mean, standard deviation, and range provided an initial diagnostic of model bias and variability. Here, the mean residual close to zero shows that the model is unbiased. the standard deviation indicates how the errors are spread with small values indicating a stable model performance and large values indicating uneven prediction accuracy across risk segments.
+The residuals vs fitted values plot visualized how prediction errors vary with the model’s predicted probabilities.The dashed red line shows the models assumption hold and there are no strong non- linearities in the prediction errors.The systematic patterns indicate areas where the model may be miscalibrated. 
+
+### 6.4 Random Forest
+```{r, echo=FALSE}
+#  Random Forest
+set.seed(123)
+rf_fit <- train(formula, data = train_data,
+                method = "rf",
+                trControl = ctrl,
+                metric = "ROC",
+                tuneLength = 5)   
+
+```
+The random forest model was trained for improved accuracy. Using metric = "ROC"  to ensure the model focuses on correctly distinguishing Good from Bad borrowers and tuneLength = 5 to optimize model parameters
+
+
+### 6.5 XGBoost
+```{r, echo=FALSE}
+# XGBoost
+xgb.parameters <- list(verbosity = 0)
+set.seed(123)
+xgb_grid <- expand.grid(
+  nrounds = c(50, 100, 150, 200),
+  max_depth = c(3, 5, 7),
+  eta = c(0.01, 0.1, 0.3),
+  gamma = 0,
+  colsample_bytree = 0.8,
+  min_child_weight = 1,
+  subsample = 0.8
+)
+suppressWarnings({
+  xgb_fit <- train(
+    formula,
+    data = train_data,
+    method = "xgbTree",
+    trControl = ctrl,
+    metric = "ROC",
+    tuneGrid = xgb_grid,
+    verbose = FALSE
+  )
+})
+print(xgb_fit)
+
+```
+Also here, the XGBoost model was trained to predict loan performance. The model trained on the 70% training data and validated using cross-validation to ensure stability and avoid overfitting.
+
+
+### 6.7 #Generating predictions & risk scores on test set
+```{r, echo=FALSE}
+#Generating predictions & risk scores on test set
+get_preds <- function(model, test_df) {
+  probs <- predict(model, test_df, type = "prob")# prob of class "Bad"
+  prob_bad <- probs[ , "Bad"]
+  pred_class <- predict(model, test_df)  
+  tibble(pred = pred_class, prob_bad = prob_bad)
+}
+
+glm_preds <- get_preds(glm_fit, test_data)
+rf_preds  <- get_preds(rf_fit, test_data)
+xgb_preds <- get_preds(xgb_fit, test_data)
+
+# Logistic Regression eval
+glm_eval <- data.frame(
+  obs  = test_data$riskperformance,
+  pred = factor(predict(glm_fit, newdata = test_data),
+                levels = levels(test_data$riskperformance)),
+  prob = predict(glm_fit, newdata = test_data, type = "prob")[, "Bad"]
+)
+
+# Random Forest eval
+rf_eval <- data.frame(
+  obs  = test_data$riskperformance,
+  pred = factor(predict(rf_fit, newdata = test_data),
+                levels = levels(test_data$riskperformance)),
+  prob = predict(rf_fit, newdata = test_data, type = "prob")[, "Bad"]
+)
+
+# XGBoost eval
+pred = predict(xgb_fit, newdata = test_data, type = "raw")
+xgb_eval <- data.frame(
+  obs  = test_data$riskperformance,
+  pred = factor(predict(xgb_fit, newdata = test_data, type = "raw"), 
+                levels = c("Good","Bad")),
+  prob = predict(xgb_fit, newdata = test_data, type = "prob")[, "Bad"]
+)
+
+head(glm_eval)
+head(rf_eval)
+head(xgb_eval)
+
+```
+loan default predictions and risk probabilities were generated  using Logistic Regression, Random Forest, and XGBoost on the test dataset. The outputs produced formed a foundation for evaluating model performance and for translating predictive analytics into actionable insights for financial decision-making.The generated probabilities represented the model-  estimated risk which is a critical metric for credit risk scoring. 
+This stage bridges the gap between statistical modeling and strategic credit decision-making,enabling the financial institution minimize default losses, optimize portfolio performance, and enhance regulatory compliance through transparent, data-driven risk assessments.
+
+## 7.Evaluation metrics
+```{r, echo=FALSE}
+#Evaluation metrics (Accuracy, AUC, Precision, Recall, F1)
+calc_metrics <- function(df_eval) {
+  truth <- df_eval$riskperformance
+  pred  <- df_eval$pred
+  prob  <- df_eval$prob_bad
+  
+# Convert factors to character to avoid confusion in caret functions
+  cm <- caret::confusionMatrix(pred, truth, positive = "Bad")
+  
+# AUC using pROC
+  roc_obj <- pROC::roc(response = truth, predictor = prob, levels = c("Good","Bad"), direction = "<")
+  auc_val <- pROC::auc(roc_obj)
+  
+  precision <- cm$byClass["Precision"]
+  recall    <- cm$byClass["Recall"]
+  f1        <- cm$byClass["F1"]
+  accuracy  <- cm$overall["Accuracy"]
+  
+  tibble(Accuracy = as.numeric(accuracy),
+         AUC = as.numeric(auc_val),
+         Precision = as.numeric(precision),
+         Recall = as.numeric(recall),
+         F1 = as.numeric(f1))
+}
+glm_eval <- data.frame(
+  obs  = test_data$riskperformance,
+  pred = factor(predict(glm_fit, newdata = test_data),
+                levels = levels(test_data$riskperformance)),
+  prob = predict(glm_fit, newdata = test_data, type = "prob")[, "Bad"]
+)
+levels(test_data$riskperformance)
+
+eval_model <- function(obs, pred, prob) {
+# Force factors to match levels
+  obs  <- factor(obs, levels = c("Good", "Bad"))
+  pred <- factor(pred, levels = c("Good", "Bad"))
+  
+# Confusion Matrix
+  cm <- caret::confusionMatrix(pred, obs, positive = "Bad")
+  
+# ROC / AUC
+  roc_obj <- pROC::roc(response = obs, predictor = prob, levels = c("Good", "Bad"), direction = "<")
+  auc_val <- pROC::auc(roc_obj)
+  
+  tibble(
+    Accuracy  = as.numeric(cm$overall["Accuracy"]),
+    Precision = as.numeric(cm$byClass["Precision"]),
+    Recall    = as.numeric(cm$byClass["Recall"]),
+    F1        = as.numeric(cm$byClass["F1"]),
+    AUC       = as.numeric(auc_val)
+  )
+}
+glm_metrics <- eval_model(glm_eval$obs, glm_eval$pred, glm_eval$prob)
+rf_metrics  <- eval_model(rf_eval$obs,  rf_eval$pred,  rf_eval$prob)
+xgb_metrics <- eval_model(xgb_eval$obs, xgb_eval$pred, xgb_eval$prob)
+
+perf_table <- bind_rows(GLM = glm_metrics, RF = rf_metrics, XGB = xgb_metrics, .id = "Model")
+knitr::kable(perf_table, digits = 4)
+
+```
+Here, Logistic Regression (GLM), Random Forest (RF) and XGBoost (XGB) were evaluated using Accuracy, Precision, Recall, F1-score, and AUC (Area Under the ROC Curve. The confusion matrix reflected how each model distinguished between “Good” and “Bad” borrowers, while Precision measured how many predicted defaulters were truly risky. The Recall assessed how effectively the model identified all true defaulters. The F1-score provided a balance between precision and recall. AUC evaluated the model’s ability to rank borrowers correctly by risk level.
+
+
+
+```{r, echo=FALSE}
+#Evaluation and statistical comparsion
+align_eval <- function(eval_df) {
+  eval_df %>%
+    mutate(
+      obs  = factor(obs,  levels = c("Good","Bad")),
+      pred = factor(pred, levels = c("Good","Bad"))
+    )
+}
+
+glm_eval <- align_eval(glm_eval)
+rf_eval  <- align_eval(rf_eval)
+xgb_eval <- align_eval(xgb_eval)
+
+```
+### 7.1 confusion metrics
+
+```{r, echo=FALSE}
+#confusion metrics
+cat("\n= CONFUSION MATRICES =\n")
+cm_glm <- caret::confusionMatrix(glm_eval$pred, glm_eval$obs, positive = "Bad")
+cm_rf  <- caret::confusionMatrix(rf_eval$pred,  rf_eval$obs,  positive = "Bad")
+cm_xgb <- caret::confusionMatrix(xgb_eval$pred, xgb_eval$obs, positive = "Bad")
+
+cat("\nLogistic Regression Confusion Matrix:\n"); print(cm_glm$table)
+cat("\nRandom Forest Confusion Matrix:\n");       print(cm_rf$table)
+cat("\nXGBoost Confusion Matrix:\n");             print(cm_xgb$table)
+
+```
+From the above confusion matrix,the XGBoost model produced the highest proportion of correct classifications which accurately identify most Good borrowers and a strong majority of Bad borrowers.The Random Forest model came in next with reliable balanced true positive and true negative rates. The logistics regression seemed to have misclassified some bad borrowers as good. this explained it limitation to capture nonlinear interactions among credit features present in the dataset.
+The high true positive rates imply that the model can help reduce loan defaults by flagging risky borrowers during the loan approval
+The true negative rates support efficient allocation of credit by extending loans to low risk clients
+The misclassifciations could be translated into potential loan losses.
+
+### 7.2 ROC Curves and AUC
+```{r, echo=FALSE}
+# ROC Curves and AUC
+roc_glm <- pROC::roc(glm_eval$obs, glm_eval$prob, levels = c("Good","Bad"), direction = "<")
+roc_rf  <- pROC::roc(rf_eval$obs,  rf_eval$prob,  levels = c("Good","Bad"), direction = "<")
+roc_xgb <- pROC::roc(xgb_eval$obs, xgb_eval$prob, levels = c("Good","Bad"), direction = "<")
+
+roc_df <- bind_rows(
+  tibble(model = "Logistic",     fpr = 1 - roc_glm$specificities, tpr = roc_glm$sensitivities),
+  tibble(model = "RandomForest", fpr = 1 - roc_rf$specificities,  tpr = roc_rf$sensitivities),
+  tibble(model = "XGBoost",      fpr = 1 - roc_xgb$specificities, tpr = roc_xgb$sensitivities)
+)
+
+ggplot(roc_df, aes(x = fpr, y = tpr, color = model)) +
+  geom_line(size = 1) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "gray") +
+  labs(title = sprintf("ROC Curves (AUC: GLM=%.3f, RF=%.3f, XGB=%.3f)",
+                       pROC::auc(roc_glm), pROC::auc(roc_rf), pROC::auc(roc_xgb)),
+       x = "False Positive Rate (1 - Specificity)", y = "True Positive Rate (Sensitivity)") +
+  theme_minimal(base_size = 12) +
+  scale_color_brewer(palette = "Set1")
+
+```
+In the analysis above, the extreme Gradient Boosting model obtained the highest AUC which was closely followed by random forest and lastly logistic regression in differentiating high risk borrowers from  low risk ones, implying that XGBoost model is better at identifying clients who are likely to default correctly without misclassification the reliable borrowers.
+The risk managers could use the XGBoost model' ROC performance to automate and refine loan approval systems, designing follow-ups on borrowers in the risky zone and also early warning mechanisms for potential defaults.
+
+### 7.3 Statistical comparison
+
+```{r, echo=FALSE}
+# Statistical comparison
+cat("\n=== STATISTICAL MODEL COMPARISONS  =\n")
+
+mcnemar_test <- function(pred1, pred2, truth) {
+  tab <- table(pred1 == truth, pred2 == truth)
+  test <- mcnemar.test(tab)
+  return(test$p.value)
+}
+
+comparison_results <- tibble(
+  Comparison = c("GLM vs RF", "GLM vs XGB", "RF vs XGB"),
+  McNemar_p_value = c(
+    mcnemar_test(glm_eval$pred, rf_eval$pred, glm_eval$obs),
+    mcnemar_test(glm_eval$pred, xgb_eval$pred, glm_eval$obs),
+    mcnemar_test(rf_eval$pred, xgb_eval$pred, rf_eval$obs)
+  )
+) %>%
+  mutate(Significance = ifelse(McNemar_p_value < 0.05, "Different", "Not Different"))
+
+knitr::kable(comparison_results, caption = "Statistical comparsions for Model Pairwise")
+
+```
+From the pairwise comparsion table,if the McNemar p-value is below 0.05, it indicates that the two models differ significantly in their predictions; if it is above 0.05, their performance differences are statistically insignificant.
+The results above show that XGBoost performs significantly better than logistics and random forest. The difference between Random forest and logistic regression on the other hand was detected but less distinct. with this, it was confirmed that the model that produced more accurate and reliable classifications of credit risk was XGBoost model.
+
+## 8. Bootstrap Confidence Intervals for Accuracy
+
+```{r, echo=FALSE}
+## Bootstrap Confidence Intervals for Accuracy
+cat("\n= CONFIDENCE INTERVALS (95%) =\n")
+
+library(boot)
+
+accuracy_boot <- function(data, indices) {
+  d <- data[indices, ]
+  mean(d$pred == d$obs)
+}
+
+boot_ci_accuracy <- function(eval_df, R = 500) {
+  b <- boot(eval_df, statistic = accuracy_boot, R = R)
+  ci <- boot.ci(b, type = "bca")
+  return(c(Accuracy = mean(eval_df$pred == eval_df$obs),
+           CI_Lower = ci$bca[4],
+           CI_Upper = ci$bca[5]))
+}
+
+ci_glm <- boot_ci_accuracy(glm_eval)
+ci_rf  <- boot_ci_accuracy(rf_eval)
+ci_xgb <- boot_ci_accuracy(xgb_eval)
+
+ci_results <- tibble(
+  Model    = c("GLM", "RF", "XGB"),
+  Accuracy = c(ci_glm["Accuracy"], ci_rf["Accuracy"], ci_xgb["Accuracy"]),
+  CI_Lower = c(ci_glm["CI_Lower"], ci_rf["CI_Lower"], ci_xgb["CI_Lower"]),
+  CI_Upper = c(ci_glm["CI_Upper"], ci_rf["CI_Upper"], ci_xgb["CI_Upper"])
+)
+
+knitr::kable(ci_results, digits = 4, caption = "Accuracy with 95% Confidence Intervals")
+
+```
+Bootstrapping repeatedly resamples the test data to compute the distribution of accuracy scores for each model — Logistic Regression, Random Forest, and XGBoost. It quantifies uncertainty and reinforces confidence in the model’s reliability
+This evaluation ensures that the model’s performance remains robust under varying market conditions and borrower profile which helps the institution make more reliable lending decisions, manage risk exposure.
+
+## 9.Feature Importance using caret
+```{r, echo=FALSE}
+## Feature Importance using caret
+# Random Forest
+rf_imp <- caret::varImp(rf_fit, scale = TRUE)
+rf_imp_df <- rf_imp$importance %>%
+  as_tibble(rownames = "feature") %>%   
+  arrange(desc(Overall)) %>%
+  head(10)  
+
+```
+
+```{r, echo=FALSE}
+# XGBoost
+xgb_imp <- caret::varImp(xgb_fit, scale = TRUE)
+xgb_imp_df <- xgb_imp$importance %>%
+  as_tibble(rownames = "feature") %>%
+  arrange(desc(Overall)) %>%
+  head(10)
+
+```
+### 9.1 Random Forest
+```{r, echo=FALSE}
+# Visualization
+p1 <- ggplot(rf_imp_df, aes(x = reorder(feature, Overall), y = Overall)) +
+  geom_col(fill = "skyblue") +
+  coord_flip() +
+  labs(title = "Random Forest: Top 10 Features",
+       x = "Feature", y = "Importance") +
+  theme_minimal(base_size = 12)
+
+print(p1)
+
+```
+The top 10 most important features were extracted and ranked according to their contribution to random forest model accuracy. This helped to determine which financial behaviors and credit traits are most influential in classifying borrowers as Good or Bad.
+External risk estimate ranked first followed by net fraction revolving burden and others like percentage of trades never delinquent, and number of satisfactory trades which were among the top 10 predictors.it is worth noting that Random Forest model captures nonlinear relationships and interactions effectively thus providing empirical evidence to support the known behavioral patterns. 
+
+### 9.2 XGBoost
+
+```{r, echo=FALSE}
+p2 <- ggplot(xgb_imp_df, aes(x = reorder(feature, Overall), y = Overall)) +
+  geom_col(fill = "salmon") +
+  coord_flip() +
+  labs(title = "XGBoost: Top 10 Features",
+       x = "Feature", y = "Importance") +
+  theme_minimal(base_size = 12)
+
+print(p2)
+
+```
+
+This visualizes the top ten most influential features variables such as external risk estimate which also ranked highest followed by net fraction revolving burden, percentage of trades never delinquent and number of satisfactory trades.These indicate that borrowers with strong repayment histories, high credit stability and favorable external risk scores are most likely to pay their loans. The ones with excessive utilization tend to increase default risk. 
+Financial institution can use these findings to develop a robust credit coring model that focuses on the most predictive borrowers metrics for the loan approval process. This feature importance analysis enables data risk management and strategic decision making by bridging the gap between predictive practical credit policies in the kending operations.
+
+
+## 10.Perfromance table
+```{r, echo=FALSE}
+##adding prediction and probabilities to test set
+test_out <- test_data %>%
+  mutate(glm_prob_bad = glm_eval$prob,
+         rf_prob_bad  = rf_eval$prob,
+         xgb_prob_bad = xgb_eval$prob,
+         glm_pred = glm_eval$pred,
+         rf_pred  = rf_eval$pred,
+         xgb_pred = xgb_eval$pred)
+
+glm_eval <- glm_eval %>%
+  mutate(obs = factor(obs, levels = c("Good","Bad")),
+         pred = factor(pred, levels = c("Good","Bad")))
+
+rf_eval <- rf_eval %>%
+  mutate(obs = factor(obs, levels = c("Good","Bad")),
+         pred = factor(pred, levels = c("Good","Bad")))
+
+xgb_eval <- xgb_eval %>%
+  mutate(obs = factor(obs, levels = c("Good","Bad")),
+         pred = factor(pred, levels = c("Good","Bad")))
+
+##Building a perfromance table
+eval_model <- function(obs, pred, prob) {
+  obs  <- factor(obs,  levels = c("Good","Bad"))
+  pred <- factor(pred, levels = c("Good","Bad"))
+  cm <- caret::confusionMatrix(pred, obs, positive = "Bad")
+  roc_obj <- pROC::roc(response = obs, predictor = prob,
+                       levels = c("Good","Bad"), direction = "<")
+  auc_val <- pROC::auc(roc_obj)
+  tibble(
+    Accuracy  = as.numeric(cm$overall["Accuracy"]),
+    Precision = as.numeric(cm$byClass["Precision"]),
+    Recall    = as.numeric(cm$byClass["Recall"]),
+    F1        = as.numeric(cm$byClass["F1"]),
+    AUC       = as.numeric(auc_val)
+  )
+}
+glm_metrics <- eval_model(glm_eval$obs, glm_eval$pred, glm_eval$prob)
+rf_metrics  <- eval_model(rf_eval$obs,  rf_eval$pred,  rf_eval$prob)
+xgb_metrics <- eval_model(xgb_eval$obs, xgb_eval$pred, xgb_eval$prob)
+
+perf_table <- bind_rows(
+  GLM = glm_metrics,
+  RF  = rf_metrics,
+  XGB = xgb_metrics,
+  .id = "Model"
+)
+
+knitr::kable(perf_table, digits = 4, caption = "Model Performance Summary")
+```
+The results from the model performance summary table show that the XGBoost model has the highest predictive accuracy and robustness in identifying borrowers likely to default on their loans. It has a strong AUC and balanced Precision–Recall values that confirm it effectively distinguishes between Good and Bad borrowers, making it reliable for practical credit risk classification. Random Forest model had a slightly lower accuracy and sensitivity compared to XGBoost. while logistic regression was easier to interpret, it showed a weaker pre2dictive strength and less adaptability to complex, non-linear borrower patterns.
+
+XGBoost outperforms the other models due to the following factors:
+
+Higher predictive accuracy, improving the reliability of identifying future defaulters.
+
+Better handling of complex interactions among financial indicators such as external risk estimate and repayment history.
+
+Efficient learning and generalization, reducing overfitting and increasing decision confidence.
+
+Financial institution should make strategic lending decisions using data driven results.They can use XGBoost model’s superior accuracy to improve the credit scoring system, strengthen loan approval process. Risk managers can also draw insights from the comparisons and adopt the most effective predictive model to increase profitability and better manage the portfolio quality.
+
+## 11. Recommendations
+
+Financial institutions should integrate XGBoost in their credit score systems to ensure accuracy in the loan approval and monitoring processes. Random forest can also be used for transparency and compliance 
+For a more robust and effective prediction of default risk, the datasets used by financial institutions should be expanded to cover income, employment and macroeconomic factors to improve model accuracy. A real time predictive dashboard would support proactive and data driven risk management.
+
+## 12. Conclusion 
+
+Machine learning algorithms like XGBoost  can effectively predict borrower default risk using variables such as the customers external risk and their history of never delinquent trades.Financial institutions can use this information to enable bank risk managers and policy makers strengthen their decision making on credit, reduce defaults and improve operational efficiency. The project shows that applying machine learning in credit risk modelling ensures more accurate , fair and strategic lending practices in finance sector.
+
+
+## 13. References
+
+Li, Y., & Chen, W. (2020). A Comparative Performance Assessment of Ensemble Learning for Credit Scoring. Mathematics. https://doi.org/10.3390/math8101756. 
+
+Mokheleli, T., & Museba, T. (2023). Machine Learning Approach for Credit Score Predictions. Journal of Information Systems and Informatics. https://doi.org/10.51519/journalisi.v5i2.487. 
+
+Kheneifar, M. A., & Amiri, B. (2025). A Novel Hybrid Model for Loan Default Prediction in Maritime Finance Based on Topological Data Analysis and Machine Learning. IEEE Access.
+
+Kajal, D., & Kaur, K. (2021). Credit card fraud detection using imbalance resampling method with feature selection. Int. J, 10(3), 1-16. 
+
+Al Shiam, M., Ahmed, S., & Adeel, A. (2024). Explainable machine learning for credit risk assessment: Improving transparency in financial decision-making. Expert Systems with Applications, 246, 123876. https://doi.org/10.1016/j.eswa.2024.123876 
+
+Agboola, O. K. (2025). Predicting Loan Defaults Using Ensemble Machine Learning And Ai-Driven Credit Scoring Models: A Comparative Study. International Journal of Technology, Management and Humanities, 11(01), 1-9.
+
+Guidotti, R., Monreale, A., Ruggieri, S., Turini, F., Giannotti, F., & Pedreschi, D. (2019). A survey of methods for explaining black box models. ACM Computing Surveys, 51(5), 1–42. https://doi.org/10.1145/3236009 
+
+Aktar, H., Masud, M. A., Aunto, N. J., & Sakib, S. N. (2021, December). Classification using random forest on imbalanced credit card transaction data. In 2021 3rd International Conference on Sustainable Technologies for Industry 4.0 (STI) (pp. 1-4). IEEE.
